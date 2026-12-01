@@ -3,235 +3,300 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Auditor de Orçamentos de Pintura — SINAPI</title>
+  <title>Auditor de Pintura • Referência SINAPI</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header>
-    <div>
-      <h1>Auditor de Orçamentos de Pintura • API RESTful</h1>
-      <small>Referência Oficial SINAPI / CAIXA</small>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1>Auditor de Orçamentos de Pintura</h1>
+        <span class="brand-sub">Composições Oficiais SINAPI (Material + Mão de Obra)</span>
+      </div>
+
+      <nav class="tabs" aria-label="Navegação principal">
+        <button type="button" class="tab-btn active" onclick="trocarAba('tab-auditoria', this)">
+          Nova Auditoria
+        </button>
+        <button type="button" class="tab-btn" onclick="trocarAba('tab-historico', this)">
+          Avaliações Salvas <span id="contador-auditorias" class="pill">0</span>
+        </button>
+        <button type="button" class="tab-btn" onclick="trocarAba('tab-importar', this)">
+          Atualizar Base
+        </button>
+      </nav>
     </div>
-    <div>JSON + Exportação XML</div>
   </header>
 
-  <div class="banner-escopo" id="banner-escopo">
-    <strong>Aviso de Escopo (MVP):</strong> Esta versão avalia exclusivamente <strong>serviços de Pintura (material + mão de obra)</strong> utilizando índices coletados no <strong>mês de outubro de 2026 (2026-10)</strong> para o estado do <strong>RS</strong> (Sem Desoneração).
-  </div>
+  <main class="container">
+    <div id="aviso-inline" class="notice hidden"></div>
 
-  <main>
-    <!-- 1. Seleção Guiada de Serviços de Pintura -->
-    <section class="card">
-      <div class="cabecalho-secao">
-        <h2>1. Selecione os Serviços do Orçamento Recebido (Filtro Guiado SINAPI)</h2>
-        <div style="min-width: 240px;">
-          <select id="filtro-referencia" onchange="aoMudarReferencia()"></select>
-        </div>
-      </div>
-
-      <div class="grid-cascata">
-        <div>
-          <label>Passo 1 • Ambiente / Superfície</label>
-          <select id="filtro-grupo" onchange="aoMudarGrupo()">
-            <option value="">Todos os ambientes...</option>
-          </select>
-        </div>
-        <div>
-          <label>Passo 2 • Etapa do Serviço</label>
-          <select id="filtro-etapa" onchange="aoMudarEtapa()">
-            <option value="">Todas as etapas...</option>
-          </select>
-        </div>
-        <div>
-          <label>Passo 3 • Número de Demãos</label>
-          <select id="filtro-demaos" onchange="consultarSinapi()">
-            <option value="">Todas...</option>
-          </select>
-        </div>
-        <div>
-          <label>Refinar por palavra-chave ou código</label>
-          <input type="text" id="filtro-descricao" placeholder="Ex: parede, teto, esmalte, 88489..." oninput="consultarSinapi()" />
-        </div>
-      </div>
-
-      <div class="tabela-scroll">
-        <table id="tabela-sinapi">
-          <thead>
-            <tr>
-              <th>Código</th>
-              <th>Ambiente</th>
-              <th>Etapa</th>
-              <th>Descrição Técnica SINAPI (Material + Mão de Obra)</th>
-              <th>Unid.</th>
-              <th>Ref. SINAPI (R$)</th>
-              <th>Ação</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-
-      <div id="box-item-selecionado" class="box-selecao hidden">
-        <h3>Passo 4 • Informe a Quantidade e o Valor Cobrado pelo Pintor/Empresa</h3>
-        <p id="sel-descricao" class="destaque-servico"></p>
-        <div class="grid-valores">
+    <!-- ABA 1: NOVA AUDITORIA -->
+    <section id="tab-auditoria" class="tab-panel active">
+      <div class="surface">
+        <div class="section-head">
           <div>
-            <label>Quantidade (<span id="sel-unidade">M2</span>)</label>
-            <input type="number" id="sel-qtd" step="0.01" value="50" oninput="sincronizarPorUnitario()" />
+            <h2>Orçamento em Análise</h2>
+            <p class="subtitle">Adicione os serviços da proposta para acompanhar o custo de referência SINAPI em tempo real.</p>
           </div>
-          <div>
-            <label>Preço Unitário Cobrado (R$)</label>
-            <input type="number" id="sel-unitario" step="0.01" oninput="sincronizarPorUnitario()" />
+          <div class="ref-box">
+            <label for="filtro-referencia">Base SINAPI (<span id="qtd-base">0</span> itens)</label>
+            <select id="filtro-referencia" onchange="carregarCatalogo()"></select>
           </div>
-          <div>
-            <label>OU Valor Total Cobrado no Item (R$)</label>
-            <input type="number" id="sel-total" step="0.01" oninput="sincronizarPorTotal()" />
+        </div>
+
+        <div class="field" style="margin-bottom: 1.5rem;">
+          <label for="obra-titulo">Identificação da Obra ou Proposta</label>
+          <input type="text" id="obra-titulo" placeholder="Ex: Reforma Apt. 501 - Proposta SulAcabamentos" />
+        </div>
+
+        <!-- Busca e inclusão de composições reais do SINAPI -->
+        <div class="composer-box">
+          <div class="pills-row" id="filtros-ambiente"></div>
+
+          <div class="composer-grid">
+            <div class="field autocomplete-wrap" style="flex: 3;">
+              <label for="busca-servico">Serviço de Pintura (Catálogo SINAPI)</label>
+              <input
+                type="text"
+                id="busca-servico"
+                placeholder="Clique para ver a lista ou digite ex: lixamento, selador, massa, acrilica, teto, esmalte..."
+                autocomplete="off"
+                onfocus="abrirSugestoes()"
+                oninput="filtrarSugestoes()"
+              />
+              <div id="lista-sugestoes" class="suggestions-dropdown"></div>
+            </div>
+
+            <div class="field" style="flex: 0.9;">
+              <label for="item-qtd">Quantidade (<span id="item-unidade">m²</span>)</label>
+              <input
+                type="number"
+                id="item-qtd"
+                step="0.01"
+                min="0"
+                placeholder="Ex: 150"
+                onkeydown="if (event.key === 'Enter') { event.preventDefault(); adicionarItem(); }"
+              />
+            </div>
+
+            <div class="composer-action">
+              <button type="button" class="btn btn-primary" onclick="adicionarItem()">+ Incluir</button>
+            </div>
           </div>
-          <div class="alinhar-base">
-            <button class="btn-primary" onclick="confirmarInclusaoItem()">+ Incluir na Planilha</button>
-            <button onclick="cancelarSelecao()">Cancelar</button>
+        </div>
+
+        <!-- Tabela dinâmica com cálculo imediato -->
+        <div class="items-section">
+          <div class="items-header">
+            <span>Serviços incluídos (<strong id="qtd-itens-lista">0</strong>)</span>
+            <button type="button" class="link-btn" onclick="limparOrcamento()">Limpar lista</button>
           </div>
+
+          <div class="table-wrap">
+            <table id="tabela-orcamento">
+              <thead>
+                <tr>
+                  <th>Composição SINAPI (Material + Mão de Obra)</th>
+                  <th style="width: 120px;">Quantidade</th>
+                  <th style="width: 125px;">Unit. SINAPI</th>
+                  <th style="width: 135px;">Subtotal SINAPI</th>
+                  <th style="width: 85px; text-align: right;">Ação</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td colspan="5" class="empty-state">Nenhum serviço adicionado ainda. Selecione acima os itens do orçamento.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Painel de totais e comparativo em tempo real -->
+        <div class="live-summary">
+          <div class="summary-card">
+            <span class="summary-label">Custo Direto SINAPI</span>
+            <strong class="summary-value" id="resumo-custo-direto">R$ 0,00</strong>
+            <span class="summary-hint">Material + Mão de Obra (sem BDI)</span>
+          </div>
+
+          <div class="summary-card">
+            <div class="summary-label-row">
+              <span class="summary-label">Referência + BDI</span>
+              <div class="inline-bdi">
+                <input type="number" id="obra-bdi" value="20" step="0.5" min="0" oninput="atualizarTotaisTempoReal()" aria-label="BDI percentual" />
+                <span>%</span>
+              </div>
+            </div>
+            <strong class="summary-value" id="resumo-com-bdi">R$ 0,00</strong>
+            <span class="summary-hint">Teto estimado de mercado</span>
+          </div>
+
+          <div class="summary-card summary-input-card">
+            <label for="valor-total-orcamento" class="summary-label">Valor Cobrado na Proposta (R$)</label>
+            <input
+              type="number"
+              id="valor-total-orcamento"
+              step="0.01"
+              min="0"
+              placeholder="0,00"
+              oninput="atualizarTotaisTempoReal()"
+            />
+            <span class="summary-hint">Digite o total fechado do orçamento</span>
+          </div>
+
+          <div class="summary-card" id="card-diagnostico">
+            <span class="summary-label">Comparativo Instantâneo</span>
+            <strong class="summary-value" id="resumo-diferenca">—</strong>
+            <span class="summary-hint" id="resumo-status">Adicione itens e o valor cobrado</span>
+          </div>
+        </div>
+
+        <div class="footer-bar">
+          <span class="footer-note">Tolerância padrão de análise: 5%</span>
+          <button type="button" class="btn btn-secondary" onclick="salvarAuditoria()">
+            Salvar Avaliação no Histórico
+          </button>
         </div>
       </div>
     </section>
 
-    <!-- 2. Planilha do Orçamento para Auditoria -->
-    <section class="card">
-      <div class="cabecalho-secao">
-        <h2>2. Orçamento Montado para Análise (POST)</h2>
-        <button onclick="carregarExemploPratico()">Preencher Exemplo Prático (3 itens)</button>
-      </div>
-      <div class="grid-form">
-        <div style="flex: 2;">
-          <label>Identificação da Obra / Proposta</label>
-          <input type="text" id="obra-titulo" value="Pintura Interna Apartamento - Proposta Empresa A" />
-        </div>
-        <div>
-          <label>BDI / Margem Comercial (%)</label>
-          <input type="number" id="obra-bdi" step="0.5" value="15" />
-        </div>
-        <div>
-          <label>Tolerância de Variação (%)</label>
-          <input type="number" id="obra-tolerancia" step="0.5" value="5" />
-        </div>
-        <div class="alinhar-base">
-          <button class="btn-primary" onclick="enviarAuditoria()">Avaliar Orçamento</button>
-        </div>
-      </div>
-
-      <table id="tabela-orcamento">
-        <thead>
-          <tr>
-            <th>Código</th>
-            <th>Serviço de Pintura</th>
-            <th>Ref. Base (R$)</th>
-            <th>Quantidade</th>
-            <th>Unit. Cobrado (R$)</th>
-            <th>Total Cobrado (R$)</th>
-            <th>Remover</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-    </section>
-
-    <!-- 3. Resultado, Histórico e Exportação XML -->
-    <section class="card">
-      <h2>3. Avaliações Salvas &amp; Exportação XML (GET / PUT / DELETE)</h2>
-      <button onclick="carregarAuditorias()">Atualizar Histórico</button>
-      <table id="tabela-historico">
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Proposta / Obra</th>
-            <th>Data-Base</th>
-            <th>BDI (%)</th>
-            <th>Total Orçado (R$)</th>
-            <th>Referência SINAPI+BDI (R$)</th>
-            <th>Diferença (R$)</th>
-            <th>Ações</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-
-      <div id="painel-detalhe" class="hidden">
-        <h3>Parecer Técnico da Avaliação #<span id="detalhe-id"></span></h3>
-        <div id="cards-resumo" class="grid-resumo"></div>
-
-        <div class="grid-form">
+    <!-- ABA 2: AVALIAÇÕES SALVAS -->
+    <section id="tab-historico" class="tab-panel">
+      <div class="surface">
+        <div class="section-head">
           <div>
-            <label>Simular Novo BDI (%)</label>
-            <input type="number" id="put-bdi" step="0.5" />
+            <h2>Avaliações Salvas</h2>
+            <p class="subtitle">Selecione uma avaliação para abrir o parecer técnico completo ou exportar XML.</p>
           </div>
-          <div>
-            <label>Nova Tolerância (%)</label>
-            <input type="number" id="put-tolerancia" step="0.5" />
-          </div>
-          <div class="alinhar-base">
-            <button class="btn-primary" onclick="recalcularAuditoria()">Recalcular (PUT)</button>
-            <button onclick="exportarXml()">Exportar Relatório XML (?formato=xml)</button>
-          </div>
+          <button type="button" class="btn btn-ghost" onclick="carregarAuditorias()">Atualizar</button>
         </div>
 
-        <table id="tabela-resultado-itens">
-          <thead>
-            <tr>
-              <th>Código</th>
-              <th>Serviço</th>
-              <th>Qtd</th>
-              <th>Cobrado (R$)</th>
-              <th>Teto SINAPI+BDI (R$)</th>
-              <th>Diferença (%)</th>
-              <th>Diagnóstico</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-
-        <div id="box-xml" class="hidden">
-          <h4>Arquivo XML Exportado (Integração ERP / Perícia):</h4>
-          <pre id="xml-viewer"></pre>
+        <div class="table-wrap">
+          <table id="tabela-historico">
+            <thead>
+              <tr>
+                <th style="width: 70px;">#</th>
+                <th>Proposta / Obra</th>
+                <th style="width: 150px;">Referência</th>
+                <th style="width: 140px;">Valor Cobrado</th>
+                <th style="width: 140px;">Referência + BDI</th>
+                <th style="width: 130px;">Diferença</th>
+                <th style="width: 170px; text-align: right;">Ações</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
         </div>
       </div>
     </section>
 
-    <!-- 4. Atualização Mensal via Planilha Oficial Caixa (.xlsx) -->
-    <section class="card">
-      <h2>4. Atualização Mensal da Base SINAPI (Importação .xlsx CAIXA)</h2>
-      <div class="grid-valores">
-        <div>
-          <label>Planilha Oficial SINAPI (.xlsx)</label>
-          <input type="file" id="import-arquivo" accept=".xlsx" />
+    <!-- ABA 3: ATUALIZAR BASE SINAPI -->
+    <section id="tab-importar" class="tab-panel">
+      <div class="surface" style="max-width: 720px;">
+        <div class="section-head">
+          <div>
+            <h2>Atualizar Tabela SINAPI (.xlsx)</h2>
+            <p class="subtitle">Importe uma planilha oficial da CAIXA para acrescentar outros meses ou estados.</p>
+          </div>
         </div>
-        <div>
-          <label>Estado (UF)</label>
-          <select id="import-uf">
-            <option value="RS" selected>RS - Rio Grande do Sul</option>
-            <option value="SC">SC - Santa Catarina</option>
-            <option value="PR">PR - Paraná</option>
-            <option value="SP">SP - São Paulo</option>
-            <option value="RJ">RJ - Rio de Janeiro</option>
-            <option value="MG">MG - Minas Gerais</option>
-          </select>
+
+        <div class="import-grid">
+          <div class="field" style="grid-column: span 2;">
+            <label for="import-arquivo">Planilha Oficial SINAPI (.xlsx)</label>
+            <input type="file" id="import-arquivo" accept=".xlsx" />
+          </div>
+          <div class="field">
+            <label for="import-uf">Estado (UF)</label>
+            <select id="import-uf">
+              <option value="RS" selected>RS - Rio Grande do Sul</option>
+              <option value="SC">SC - Santa Catarina</option>
+              <option value="PR">PR - Paraná</option>
+              <option value="SP">SP - São Paulo</option>
+              <option value="RJ">RJ - Rio de Janeiro</option>
+              <option value="MG">MG - Minas Gerais</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="import-mes">Mês de Referência</label>
+            <input type="month" id="import-mes" value="2026-11" />
+          </div>
+          <div class="field">
+            <label for="import-regime">Encargos</label>
+            <select id="import-regime">
+              <option value="CSD" selected>Sem Desoneração (CSD)</option>
+              <option value="CCD">Com Desoneração (CCD)</option>
+            </select>
+          </div>
         </div>
-        <div>
-          <label>Mês de Referência</label>
-          <input type="month" id="import-mes" value="2026-11" />
+
+        <div style="margin-top: 1.5rem; display: flex; justify-content: flex-end;">
+          <button type="button" class="btn btn-primary" onclick="importarPlanilhaSinapi()">Importar Planilha</button>
         </div>
-        <div>
-          <label>Regime de Encargos</label>
-          <select id="import-regime">
-            <option value="CSD" selected>CSD - Sem Desoneração</option>
-            <option value="CCD">CCD - Com Desoneração</option>
-          </select>
-        </div>
-      </div>
-      <div style="margin-top: 10px;">
-        <button class="btn-primary" onclick="importarPlanilhaSinapi()">Importar / Atualizar Preços de Pintura</button>
       </div>
     </section>
   </main>
+
+  <!-- MODAL DE PARECER TÉCNICO DETALHADO -->
+  <div id="modal-parecer" class="modal-backdrop" onclick="fecharModalPorFundo(event)">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+      <div class="modal-head">
+        <div>
+          <h2 id="modal-titulo">Parecer Técnico #<span id="detalhe-id"></span></h2>
+          <p id="detalhe-subtitulo" class="subtitle"></p>
+        </div>
+        <button type="button" class="btn btn-ghost" onclick="fecharModal()">Fechar ✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div id="cards-resumo" class="kpi-grid"></div>
+
+        <details class="simulador-details">
+          <summary>Ajustar parâmetros técnicos (BDI e tolerância) ou exportar XML</summary>
+          <div class="simulador-bar">
+            <div class="field">
+              <label for="put-bdi">BDI de Referência (%)</label>
+              <input type="number" id="put-bdi" step="0.5" />
+            </div>
+            <div class="field">
+              <label for="put-tolerancia">Tolerância (%)</label>
+              <input type="number" id="put-tolerancia" step="0.5" />
+            </div>
+            <div class="simulador-actions">
+              <button type="button" class="btn btn-secondary" onclick="recalcularAuditoria()">Recalcular</button>
+              <button type="button" class="btn btn-ghost" onclick="exportarXml()">Exportar XML</button>
+            </div>
+          </div>
+        </details>
+
+        <div class="table-wrap">
+          <table id="tabela-resultado-itens">
+            <thead>
+              <tr>
+                <th style="width: 105px;">Cód. SINAPI</th>
+                <th>Composição Oficial</th>
+                <th style="width: 85px;">Qtd</th>
+                <th style="width: 130px;">Rateio Cobrado</th>
+                <th style="width: 140px;">Ref. SINAPI + BDI</th>
+                <th style="width: 95px;">Desvio</th>
+                <th style="width: 135px;">Diagnóstico</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div id="box-xml" class="xml-box" style="display: none;">
+          <div class="xml-head">
+            <span>Relatório XML</span>
+            <button type="button" class="btn btn-ghost" onclick="baixarXmlAtual()">Baixar .xml</button>
+          </div>
+          <pre id="xml-viewer"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>

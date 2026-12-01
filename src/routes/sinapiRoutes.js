@@ -9,14 +9,14 @@ const upload = multer({ storage: multer.memoryStorage()});
 
 function extrairFiltroReferencia(query){
     return {
-        uf: (QueryBuilder.UF || RS).toUpperCase(),
+        uf: (query.uf || 'RS').toUpperCase(),
         mes_referencia: query.mes_referencia || '2026-10',
         regime: (query.regime || 'CSD').toUpperCase()
     };
 }
 
 // GET
-router.get('/referencias', async (reg, res) => {
+router.get('/referencias', async (req, res) => {
     const referencias = await db('composicoes_precos')
         .select('uf', 'mes_referencia', 'regime')
         .count('id as total_itens')
@@ -27,7 +27,7 @@ router.get('/referencias', async (reg, res) => {
             { column: 'regime', order: 'asc'}
         ]);
 
-    return enviarResposta(requestAnimationFrame, res, 200, 'referencias', { referencias });
+    return enviarResposta(req, res, 200, 'referencias', { referencias });
 });
 
 router.get('/grupos', async (req, res) => {
@@ -44,105 +44,117 @@ router.get('/grupos', async (req, res) => {
 router.get('/etapas', async (req, res) => {
     const ref = extrairFiltroReferencia(req.query);
     const query = db('composicoes as c')
-        .join('composicoes_precos as p', 'c.codigo', 'p.codigo_sinapi') 
+        .join('composicoes_precos as p', 'c.codigo', 'p.codigo_sinapi')
         .where({ 'p.uf': ref.uf, 'p.mes_referencia': ref.mes_referencia, 'p.regime': ref.regime })
         .distinct('c.etapa')
         .orderBy('c.etapa', 'asc');
 
     if (req.query.grupo) query.where('c.grupo', req.query.grupo);
     const rows = await query;
-    return enviarResposta(req, res, 200, 'etapas', {etapas: rows.mmap((r) => r.etapa) });
+    return enviarResposta(req, res, 200, 'etapas', { etapas: rows.map((r) => r.etapa) });
 });
 
 router.get('/demaos', async (req, res) => {
     const ref = extrairFiltroReferencia(req.query);
     const query = db('composicoes as c')
-        .join('composicoes_precos as p', 'c.codigo', 'p.codigo_sinapi') 
+        .join('composicoes_precos as p', 'c.codigo', 'p.codigo_sinapi')
         .where({ 'p.uf': ref.uf, 'p.mes_referencia': ref.mes_referencia, 'p.regime': ref.regime })
         .distinct('c.demaos')
         .orderBy('c.demaos', 'asc');
 
     if (req.query.grupo) query.where('c.grupo', req.query.grupo);
-    if (req.query.etapa) query.where('c.grupo', req.query.etapa);
+    if (req.query.etapa) query.where('c.etapa', req.query.etapa);
     const rows = await query;
-    return enviarResposta(req, res, 200, 'demaos', {etapas: rows.mmap((r) => r.demaos) });
+    return enviarResposta(req, res, 200, 'demaos', { demaos: rows.map((r) => r.demaos) });
 });
 
 router.get('/:codigo', async (req, res) => {
-    const ref = extrairFiltroReferencia(req.query);
-    const query = db('composicoes as c')
-        .join('composicoes_precos as p', 'c.codigo', 'p.codigo_sinapi') 
-        .where({
-            'c.codigo': String(req.params.codigo).trim(),
-            'p.uf': ref.uf,
-            'p.mes_referencia': ref.mes_referencia,
-            'p.regime': ref.regime
-        })
-        .select(
-            'c.codigo',
-            'c.grupo',
-            'c.etapas',
-            'c.demaos',
-            'c.descrição',
-            'c.unidade',
-            'p.custo_unitario',
-            'p.percentual_as',
-            'p.uf',
-            'p.mes_referencia',
-            'p.regime'
-        )
-        .first();
+  try {
+    const { uf, mes_referencia, regime } = extrairFiltroReferencia(req.query);
+
+    const composicao = await db('composicoes as c')
+      .innerJoin('composicoes_precos as p', 'c.codigo', 'p.codigo_sinapi')
+      .select(
+        'c.codigo',
+        'c.grupo',
+        'c.etapa',
+        'c.demaos',
+        'c.descricao',
+        'c.unidade',
+        'p.custo_unitario',
+        'p.percentual_as',
+        'p.uf',
+        'p.mes_referencia',
+        'p.regime'
+      )
+      .where('c.codigo', req.params.codigo)
+      .andWhere('p.uf', uf)
+      .andWhere('p.mes_referencia', mes_referencia)
+      .andWhere('p.regime', regime)
+      .first();
 
     if (!composicao) {
-        return res.status(404).json({ 
-            erro: 'Composição de pintura não encontrada para a referência informada.'});
+      return enviarResposta(req, res, 404, 'erro', {
+        erro: 'Composição SINAPI não encontrada para esta referência.'
+      });
     }
-    return enviarResposta(req, res, 200, 'commposicao', composicao);
+
+    return enviarResposta(req, res, 200, 'composicao', { composicao });
+  } catch (err) {
+    return enviarResposta(req, res, 500, 'erro', { erro: err.message });
+  }
 });
 
 router.get('/', async (req, res) => {
-    const ref = extrairFiltroReferencia(req.query);
-    const { grupo, etapa, demaos, codigo, descricao, limite = 160 } = req.query;
+  try {
+    const {
+      uf,
+      mes_referencia,
+      regime,
+      grupo,
+      etapa,
+      demaos,
+      descricao
+    } = req.query;
 
     const query = db('composicoes as c')
-        .join('composicoes_precos as p', 'c.codigo', 'p.codigo_sinapi') 
-        .where({
-            'p.uf': ref.uf,
-            'p.mes_referencia': ref.mes_referencia,
-            'p.regime': ref.regime
-        })
-        .select(
-            'c.codigo',
-            'c.grupo',
-            'c.etapas',
-            'c.demaos',
-            'c.descrição',
-            'c.unidade',
-            'p.custo_unitario',
-            'p.percentual_as',
-            'p.uf',
-            'p.mes_referencia',
-            'p.regime'
-        );
+      .innerJoin('composicoes_precos as p', 'c.codigo', 'p.codigo_sinapi')
+      .select(
+        'c.*',
+        'p.custo_unitario',
+        'p.uf',
+        'p.mes_referencia',
+        'p.regime'
+      )
+      .orderBy([
+        { column: 'c.grupo', order: 'asc' },
+        { column: 'c.etapa', order: 'asc' },
+        { column: 'c.codigo', order: 'asc' }
+      ])
+      .limit(160);
 
+    if (uf) query.where('p.uf', uf);
+    if (mes_referencia) query.where('p.mes_referencia', 'like', `${mes_referencia}%`);
+    if (regime) query.where('p.regime', regime);
     if (grupo) query.where('c.grupo', grupo);
     if (etapa) query.where('c.etapa', etapa);
     if (demaos) query.where('c.demaos', demaos);
-    if (codigo) query.where('c.codigo', 'like',`%${codigo}%`);
     if (descricao) {
-        descricao
-            .trim()
-            .split(/\s+/)
-            .forEach((termo) => query.where('c.descrica', 'like', `%${termo}%`)); 
-        }
+      query.where(function () {
+        this.where('c.descricao', 'like', `%${descricao}%`)
+          .orWhere('c.codigo', 'like', `%${descricao}%`);
+      });
+    }
 
-        const composicoes = await query.orderBy(['c.grupo', 'c.etapa', 'c.codigo']).limit(Number(limite));
-        return enviarResposta(req, res, 200, 'consulta_sinapi', {
-            referencia: ref,
-            total_encontrado: composicoes.length,
-            composicoes
-        });
+    const dados = await query;
+    return enviarResposta(req, res, 200, 'composicoes', { composicoes: dados });  } catch (err) {
+    console.error('Erro ao consultar SINAPI:', err);
+    return res.status(500).json({
+      erro: 'Erro ao consultar composições SINAPI.',
+      detalhe: err.sqlMessage || err.message
     });
+  }
+});
 
 // POST
 router.post('/importar', upload.single('arquivo'), async (req, res) => {
