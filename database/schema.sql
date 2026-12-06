@@ -49,7 +49,7 @@ create table auditoria_itens (
     id int auto_increment primary key,
     auditoria_id int not null,
     codigo_sinapi varchar(20) not null,
-    desccricao_informada varchar(255),
+    descricao_informada varchar(255),
     quantidade decimal(12, 4) not null,
     preco_unitario_informado decimal(12, 2) not null,
     preco_unitario_referencia decimal(12, 2) null,

@@ -180,7 +180,7 @@ try {
     // Localiza a coluna da UF na linha 9 (índice 8) da planilha padrão da Caixa
     const range = XLSX.utils.decode_range(sheet['!ref']);
     let colUf = -1;
-    for (let c = 4; c <= range.e.c; c += 2) {
+    for (let c = 4; c <= range.e.c; c ++) {
       const cellUf = sheet[XLSX.utils.encode_cell({ r: 8, c })];
       if (cellUf && String(cellUf.v).trim().toUpperCase() === uf) {
         colUf = c;
@@ -202,12 +202,9 @@ try {
 
       // Extrai o código da fórmula HYPERLINK(..., 88412) ou do valor direto da célula
       let codigo = '';
-      if (cellCod.f) {
-        const match = String(cellCod.f).match(/,(\d+)\)$/);
-        if (match) codigo = match[1];
-      } else if (cellCod.v) {
-        codigo = String(cellCod.v).trim();
-      }
+      const bruto = String(cellCod.f || cellCod.v || '').trim();
+      const match = bruto.match(/(?:,\s*"?(\d+)"?\s*\)$|^(\d+)$)/);
+      if (match) codigo = match[1] || match[2];
 
       if (!codigosPintura.has(codigo)) continue;
 

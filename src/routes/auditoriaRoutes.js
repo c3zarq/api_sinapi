@@ -26,7 +26,7 @@ function calcularAuditoria(itensEntrada, mapaSinapi, bdiPercentual, toleranciaPe
     const itensProcessados = itensEntrada.map((item) => {
         const codigo = String(item.codigo_sinapi).trim();
         const qtd = Number(item.quantidade);
-        const precoInf = Number(item.preco_unitario);
+        const precoInf = Number(item.preco_unitario_cobrado ?? item.preco_unitario_informado ?? item.preco_unitario);
         totalInformado += qtd * precoInf;
 
         const ref = mapaSinapi.get(codigo);
@@ -48,7 +48,7 @@ function calcularAuditoria(itensEntrada, mapaSinapi, bdiPercentual, toleranciaPe
 
         const diffPerc = Number ((((precoInf - precoRefComBdi) / precoRefComBdi) * 100).toFixed(2));
         let status = 'CONFORME';
-        if (diffPerc > tol) status = 'SUBPRECO';
+        if (diffPerc > tol) status = 'SUOBREPRECO';
         else if (diffPerc < -tol) status = 'SUBPRECO';
 
         return {
@@ -66,7 +66,7 @@ function calcularAuditoria(itensEntrada, mapaSinapi, bdiPercentual, toleranciaPe
     return {
         itensProcessados,
         totalInformado: Number(totalInformado.toFixed(2)),
-        totalReferencia: Number(totalInformado.toFixed(2)),
+        totalReferencia: Number(totalReferencia.toFixed(2)),
         divergenciaTotal: Number((totalInformado - totalReferencia).toFixed(2))
     };
 }
@@ -74,7 +74,7 @@ function calcularAuditoria(itensEntrada, mapaSinapi, bdiPercentual, toleranciaPe
 // Buscar preços no MySQL
 async function buscarMapaPrecos(codigos, uf, mes_referencia, regime) {
     const refs = await db('composicoes as c')
-        .join('composicoes_precos as p', 'c.codigo', 'package.codigo_sinapi')
+        .join('composicoes_precos as p', 'c.codigo', 'p.codigo_sinapi')
         .whereIn('c.codigo', codigos)
         .andWhere({'p.uf': uf, 'p.mes_referencia': mes_referencia, 'p.regime': regime })
         .select('c.codigo', 'c.descricao', 'p.custo_unitario');

@@ -473,7 +473,7 @@ async function carregarAuditorias() {
 
     lista.forEach((a) => {
       const cobrado = Number(a.valor_total_orcado ?? a.total_cobrado ?? 0);
-      const ref = Number(a.valor_total_referencia ?? a.total_referencia_com_bdi ?? 0);
+      const ref = Number(a.total_referencia ?? a.total_referencia ?? 0);
       const diff = cobrado - ref;
       const sinal = diff > 0 ? '+' : '';
 
@@ -507,13 +507,13 @@ async function verDetalheAuditoria(id) {
   document.getElementById('detalhe-id').textContent = aud.id;
   document.getElementById('detalhe-subtitulo').textContent =
     `${aud.titulo_obra} • Base ${aud.uf || 'RS'} ${aud.mes_referencia || '2026-10'} (${aud.regime || 'CSD'})`;
-  document.getElementById('put-bdi').value = aud.bdi_percentual;
-  document.getElementById('put-tolerancia').value = aud.tolerancia_percentual;
+  document.getElementById('put-bdi').value = aud.bdi_aplicado ?? aud.bdi_percentual ?? 20;
+  document.getElementById('put-tolerancia').value = aud.tolerancia_percentual ?? 5;
   document.getElementById('box-xml').style.display = 'none';
 
-  const cobrado = Number(aud.valor_total_orcado ?? aud.total_cobrado ?? 0);
-  const refComBdi = Number(aud.valor_total_referencia ?? aud.total_referencia_com_bdi ?? 0);
-  const bdi = Number(aud.bdi_percentual ?? 20);
+  const cobrado = Number(aud.total_informado ?? aud.valor_total_orcado ?? 0);
+  const refComBdi = Number(aud.total_referencia ?? aud.valor_total_referencia ?? 0);
+  const bdi = Number(aud.bdi_aplicado ?? aud.valor_total_referencia ?? 20);
   const custoDiretoSinapi = refComBdi / (1 + bdi / 100);
   const diff = cobrado - refComBdi;
   const diffPerc = refComBdi > 0 ? (diff / refComBdi) * 100 : 0;
@@ -529,15 +529,15 @@ async function verDetalheAuditoria(id) {
   tbody.innerHTML = '';
 
   itens.forEach((it) => {
-    const totalCob = Number(it.valor_total_cobrado ?? it.quantidade * it.preco_unitario_cobrado);
-    const totalRef = Number(it.valor_total_referencia ?? it.teto_total_com_bdi ?? 0);
+    const totalCob = Number(it.quantidade) * Number(it.preco_unitario_informado ?? it.preco_unitario_cobrado ?? 0);
+    const totalRef = Number(it.quantidade) * Number(it.preco_unitario_referencia ?? 0);
     const perc = Number(it.diferenca_percentual ?? (totalRef > 0 ? ((totalCob - totalRef) / totalRef) * 100 : 0));
-    const status = it.status_diagnostico || it.diagnostico || 'CONFORME';
+    const status = it.status || it.status_diagnostico || 'CONFORME';
 
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td><strong>${it.codigo_sinapi}</strong></td>
-      <td>${it.descricao || '-'}</td>
+      <td>${it.descrcao_informada || it.descricao || '-'}</td>
       <td>${it.quantidade}</td>
       <td>${formatarMoeda(totalCob)}</td>
       <td>${formatarMoeda(totalRef)}</td>
