@@ -48,7 +48,7 @@ function calcularAuditoria(itensEntrada, mapaSinapi, bdiPercentual, toleranciaPe
 
         const diffPerc = Number ((((precoInf - precoRefComBdi) / precoRefComBdi) * 100).toFixed(2));
         let status = 'CONFORME';
-        if (diffPerc > tol) status = 'SUOBREPRECO';
+        if (diffPerc > tol) status = 'SOBREPRECO';
         else if (diffPerc < -tol) status = 'SUBPRECO';
 
         return {
@@ -96,7 +96,7 @@ router.post('/', async (req, res) => {
         } = req.body;
 
         if (!titulo_obra || !Array.isArray(itens) || itens.length === 0) {
-            return res.status(400).json({ erro: 'Informe o título da obra e ao menos u, serviço de pintura.'});
+            return res.status(400).json({ erro: 'Informe o título da obra e ao menos um, serviço de pintura.'});
         }
 
         const codigos = itens.map((i) => String(i.codigo_sinapi).trim());
@@ -134,8 +134,12 @@ router.post('/', async (req, res) => {
       ...auditoria,
       itens: itensSalvos
     });
-  } catch (err) {
-    return res.status(500).json({ erro: 'Erro ao processar auditoria.' });
+} catch (err) {
+    console.error('Erro ao processar auditoria:', err);
+    return res.status(500).json({
+      erro: 'Erro ao processar auditoria.',
+      detalhe: err.sqlMessage || err.message
+    });
   }
 });
 

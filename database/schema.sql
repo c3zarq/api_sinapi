@@ -1,3 +1,5 @@
+drop database if exists db_sinapi_pintura;
+
 create database if not exists db_sinapi_pintura
     character set utf8mb4
     collate utf8mb4_unicode_ci;

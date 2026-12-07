@@ -158,7 +158,7 @@ router.get('/', async (req, res) => {
 
 // POST
 router.post('/importar', upload.single('arquivo'), async (req, res) => {
-try {
+  try {
     if (!req.file) {
       return res.status(400).json({ erro: 'Envie o arquivo .xlsx oficial do SINAPI.' });
     }
@@ -171,16 +171,19 @@ try {
       return res.status(400).json({ erro: 'Informe o mês de referência no formato AAAA-MM (ex: 2026-11).' });
     }
 
+    // 1. Abre a planilha e seleciona a aba do regime ('CSD' ou 'CCD')
     const workbook = XLSX.read(req.file.buffer, { type: 'buffer' });
     const sheet = workbook.Sheets[regime];
-    if (!sheet) {
-      return res.status(400).json({ erro: `Aba '${regime}' não encontrada na planilha enviada.` });
+
+    if (!sheet || !sheet['!ref']) {
+      return res.status(400).json({ erro: `Aba '${regime}' não encontrada na planilha.` });
     }
 
-    // Localiza a coluna da UF na linha 9 (índice 8) da planilha padrão da Caixa
     const range = XLSX.utils.decode_range(sheet['!ref']);
+
+    // 2. Localiza a coluna da UF na linha 8 (cabeçalho de estados da planilha CAIXA)
     let colUf = -1;
-    for (let c = 4; c <= range.e.c; c ++) {
+    for (let c = 4; c <= range.e.c; c++) {
       const cellUf = sheet[XLSX.utils.encode_cell({ r: 8, c })];
       if (cellUf && String(cellUf.v).trim().toUpperCase() === uf) {
         colUf = c;
@@ -189,32 +192,34 @@ try {
     }
 
     if (colUf === -1) {
-      return res.status(400).json({ erro: `UF '${uf}' não localizada no cabeçalho da planilha.` });
+      return res.status(400).json({ erro: `UF '${uf}' não encontrada na planilha.` });
     }
 
+    // 3. Carrega os códigos de pintura cadastrados no banco para filtrar apenas eles
     const catalogo = await db('composicoes').select('codigo');
-    const codigosPintura = new Set(catalogo.map((item) => String(item.codigo)));
-
+    const codigosPintura = new Set(catalogo.map((item) => String(item.codigo).trim()));
     const lote = [];
+
+    // 4. Percorre as linhas de composições (a partir da linha 10)
     for (let r = 10; r <= range.e.r; r++) {
       const cellCod = sheet[XLSX.utils.encode_cell({ r, c: 1 })];
       if (!cellCod) continue;
 
-      // Extrai o código da fórmula HYPERLINK(..., 88412) ou do valor direto da célula
-      let codigo = '';
-      const bruto = String(cellCod.f || cellCod.v || '').trim();
-      const match = bruto.match(/(?:,\s*"?(\d+)"?\s*\)$|^(\d+)$)/);
-      if (match) codigo = match[1] || match[2];
+      // Na planilha da CAIXA, o código vem dentro da fórmula HYPERLINK (cell.f), pois cell.v vale 0
+      const textoCod = cellCod.f ? String(cellCod.f) : String(cellCod.v ?? '');
+      const matches = textoCod.match(/\d{4,6}/g);
+      const codigo = matches ? matches[matches.length - 1] : '';
 
       if (!codigosPintura.has(codigo)) continue;
 
       const cellCusto = sheet[XLSX.utils.encode_cell({ r, c: colUf })];
       const cellAs = sheet[XLSX.utils.encode_cell({ r, c: colUf + 1 })];
-      const custo = cellCusto ? Number(cellCusto.v) : 0;
 
+      const custo = typeof cellCusto?.v === 'number' ? cellCusto.v : NaN;
       if (!Number.isFinite(custo) || custo <= 0) continue;
 
-      const percAs = cellAs && Number.isFinite(Number(cellAs.v)) ? Number(cellAs.v) : 0;
+      const percAs = typeof cellAs?.v === 'number' ? cellAs.v : 0;
+
       lote.push({
         codigo_sinapi: codigo,
         uf,
@@ -226,9 +231,12 @@ try {
     }
 
     if (lote.length === 0) {
-      return res.status(400).json({ erro: 'Nenhum serviço de pintura com preço válido encontrado na planilha.' });
+      return res.status(400).json({
+        erro: `Nenhum serviço de pintura com preço válido encontrado para ${uf} (${regime}).`
+      });
     }
 
+    // 5. Insere ou atualiza os preços no MySQL (UPSERT)
     await db('composicoes_precos')
       .insert(lote)
       .onConflict(['codigo_sinapi', 'uf', 'mes_referencia', 'regime'])
